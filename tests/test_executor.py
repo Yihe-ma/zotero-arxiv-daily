@@ -192,6 +192,7 @@ def test_run_end_to_end(config, monkeypatch):
         lambda self: retrieved,
     )
 
+    monkeypatch.setattr("zotero_arxiv_daily.executor._request_llm", lambda client, config, messages: "中文译文")
     # 4. Stub SMTP
     sent = []
     monkeypatch.setattr(smtplib, "SMTP", make_stub_smtp(sent))
@@ -207,6 +208,13 @@ def test_run_end_to_end(config, monkeypatch):
     assert len(sent) == 1, "Email should have been sent"
     _, _, email_body = sent[0]
     assert "text/html" in email_body
+    from email import message_from_string
+    msg = message_from_string(email_body)
+    html = next(part for part in msg.walk() if part.get_content_type() == "text/html").get_payload(decode=True).decode("utf-8")
+    assert "This paper explores a novel approach to widget engineering." in html
+    assert "English abstract:" in html
+    assert "中文摘要:" in html
+    assert "中文译文" in html
 
 
 def test_run_no_papers_send_empty_false(config, monkeypatch):
