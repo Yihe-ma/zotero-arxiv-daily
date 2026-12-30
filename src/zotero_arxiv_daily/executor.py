@@ -1,9 +1,10 @@
+from html import escape
 from loguru import logger
 from pyzotero import zotero
 from omegaconf import DictConfig, ListConfig
 from .utils import glob_match
 from .retriever import get_retriever_cls
-from .protocol import CorpusPaper
+from .protocol import CorpusPaper, _request_llm
 import random
 from datetime import datetime
 from .reranker import get_reranker_cls
@@ -115,6 +116,13 @@ class Executor:
             for p in tqdm(reranked_papers):
                 p.generate_tldr(self.openai_client, self.config.llm)
                 p.generate_affiliations(self.openai_client, self.config.llm)
+                if p.abstract:
+                    try:
+                        zh = _request_llm(self.openai_client, self.config.llm, [{"role": "system", "content": "Translate the supplied paper abstract faithfully into Simplified Chinese. Return only the translation."}, {"role": "user", "content": p.abstract}])
+                    except Exception as e:
+                        logger.warning(f"Failed to translate abstract of {p.url}: {e}")
+                        zh = None
+                    p.tldr = f"{escape(p.tldr or '')}<br><br><strong>English abstract:</strong> {escape(p.abstract)}<br><br><strong>中文摘要:</strong> {escape(zh or 'Translation unavailable')}"
         elif not self.config.executor.send_empty:
             logger.info("No new papers found. No email will be sent.")
             return
